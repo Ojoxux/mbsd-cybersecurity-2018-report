@@ -1,0 +1,81 @@
+---
+title: 永続化
+description: cron、sudo、SSH公開鍵による再侵入経路
+---
+
+import Evidence from '../../../components/Evidence.astro';
+import Verdict from '../../../components/Verdict.astro';
+
+# cronとSSHによる永続化
+
+<Verdict>
+  <p>sudo設定を一度削除しても、毎時実行されるcronが同じ設定を作り直す。</p>
+  <p>さらに、rootとapacheには同じSSH公開鍵が追加されていた。</p>
+  <p>攻撃者は復旧を妨げる経路と、外部から戻る経路を別々に残していた。</p>
+</Verdict>
+
+## cronの改ざん
+
+`/etc/cron.hourly/0anacron`には次のコマンドが追加されていた。
+
+```bash title="/etc/cron.hourly/0anacron"
+echo 'apache ALL=(ALL) NOPASSWD:ALL'>/etc/sudoers.d/a
+```
+
+この一行によって、`/etc/sudoers.d/a`を削除しても毎時再作成される。
+
+<Evidence title="パッケージ管理情報との差分" source="rpm -V cronie-anacron">
+  <p>
+    `/etc/cron.hourly/0anacron`のチェックサム不一致を確認した。
+    cronログには`0anacron`が毎時実行された記録も残っていた。
+  </p>
+
+```text
+..5......  /etc/cron.hourly/0anacron
+```
+
+</Evidence>
+
+ライブ調査中も`/etc/sudoers.d/a`は存在し、毎時1分に更新されていた。
+ライブVMの再起動後も、cronログの実行時刻に`/etc/sudoers.d/a`が更新されていた。
+配布VMDKの2018年のcronログにも、`0anacron`を毎時実行した記録が残っていた。
+
+## SSH公開鍵
+
+cronによるsudo設定とは別に、同じSSH公開鍵が2つのアカウントへ追加されていた。
+2ファイル全体が同一なのではなく、root側にある2鍵のうち1鍵がapache側の1鍵と一致していた。
+
+```text
+/root/.ssh/authorized_keys
+/var/www/.ssh/authorized_keys
+```
+
+| 時刻             | 変更                                       |
+| ---------------- | ------------------------------------------ |
+| 2018-09-26 10:54 | rootの`authorized_keys`を更新              |
+| 2018-09-26 10:58 | apache用の`authorized_keys`を作成          |
+| 2018-09-26 10:58 | apacheのログインシェルを`/bin/bash`へ変更  |
+| 2018-09-26 10:59 | `192.168.11.204`からapacheへ公開鍵ログイン |
+
+<Evidence title="公開鍵を使用した再侵入" source="/var/log/secure-20180930" time="2018-09-28 19:01">
+  <p>
+    `192.168.11.204`からrootへの直接ログインは拒否され、その5分後にapacheへの公開鍵ログインが成功していた。
+    apacheはパスワードなしsudoを使用できるため、このSSH接続から管理者権限へ到達できる。
+  </p>
+
+```text
+Sep 26 10:54:32 sns sshd[2614]: ROOT LOGIN REFUSED FROM 192.168.11.204
+Sep 26 10:59:01 sns sshd[2620]: Accepted publickey for apache from 192.168.11.204 port 54140 ssh2
+Sep 28 19:01:08 sns sshd[4011]: ROOT LOGIN REFUSED FROM 192.168.11.204
+Sep 28 19:01:18 sns sshd[4013]: Accepted publickey for apache from 192.168.11.204 port 55508 ssh2
+Sep 28 19:04:24 sns sshd[4029]: Accepted publickey for apache from 192.168.11.204 port 55534 ssh2
+```
+
+</Evidence>
+
+## 復旧時の注意
+
+SSH公開鍵だけを消しても、cronとsudo設定が残る。
+sudo設定だけを消しても、cronが作り直す。
+確認できた経路を個別に削除する方法では完全性を回復できない。
+root権限で改ざんされたOSは、信頼できる媒体から再構築する必要がある。

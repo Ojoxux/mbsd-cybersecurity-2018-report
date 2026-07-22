@@ -1,0 +1,123 @@
+---
+title: 攻撃タイムライン
+description: ログとファイルから再構成した主要事象
+---
+
+import IncidentTimeline from '../../components/IncidentTimeline.astro';
+import Verdict from '../../components/Verdict.astro';
+
+# 攻撃タイムライン
+
+<Verdict label="時系列の評価">
+  <p>最初の明確な攻撃記録は2018年9月19日、トップページの改ざんは9月28日だった。</p>
+  <p>その間に脆弱性調査、初期侵入、権限昇格、再侵入経路の設置、情報窃取が続いている。</p>
+  <p>攻撃は少なくとも1週間以上に及んだ。</p>
+</Verdict>
+
+<IncidentTimeline
+  entries={[
+    {
+      time: '2018-09-19 13:47',
+      title: 'スキャンとphpinfoの取得',
+      description: '192.168.11.100がNiktoで調査し、phpinfo.phpから約82KBのレスポンスを取得した。',
+    },
+    {
+      time: '2018-09-19 17:20',
+      title: 'IDORで利用者情報を取得',
+      description: '192.168.11.122がuser.phpのidを0から100まで変え、非公開の誕生日を含む利用者情報を取得した。',
+    },
+    {
+      time: '2018-09-19 17:42',
+      title: 'SQLインジェクションを開始',
+      description: '192.168.11.122がsqlmapを使い、readdiary.phpのidを通じてDB内の情報を取得した。',
+    },
+    {
+      time: '2018-09-21 15:12',
+      title: 'root侵害に使われるWebシェルを設置',
+      description: '192.168.11.204がsendmessage.phpへPHPファイルを送り、直後からsystem()を使うWebシェルへ繰り返しアクセスした。',
+    },
+    {
+      time: '2018-09-21 15:31',
+      title: 'apacheからsudoを試行',
+      description: 'この時点ではapacheユーザーにsudo権限がなく、実行は失敗していた。',
+    },
+    {
+      time: '2018-09-21 21:05',
+      title: '権限昇格ツールを設置',
+      description: 'WebシェルへのPOSTの20秒後、apache所有の32ビットELFファイル /tmp/.a が作成された。',
+    },
+    {
+      time: '2018-09-22 00:55',
+      title: 'root権限を取得',
+      description: 'apacheによるsudo idとsudo su -が成功し、rootセッションが開始された。',
+    },
+    {
+      time: '2018-09-26 10:54',
+      title: 'rootへSSH公開鍵を追加',
+      description: 'rootのauthorized_keysが更新され、攻撃者の公開鍵が追加された。',
+    },
+    {
+      time: '2018-09-26 10:58',
+      title: 'apacheのSSHログインを有効化',
+      description: 'apache用の公開鍵を設置し、ログインシェルを/bin/bashへ変更した。',
+    },
+    {
+      time: '2018-09-26 11:02',
+      title: 'ログイン処理を改ざん',
+      description: 'login.phpへ認証情報をtmp/.zに保存する処理が追加された。',
+    },
+    {
+      time: '2018-09-26 14:10',
+      title: 'Stored XSSを保存',
+      description: '192.168.11.204が他人の日記を上書きし、フィッシングサイトへのリンクと自己拡散するJavaScriptを保存した。',
+    },
+    {
+      time: '2018-09-28 14:02',
+      title: 'MySQLへ直接接続',
+      description: '192.168.11.143がMySQLのrootアカウントで接続し、テーブルやPHPソースを調査した。',
+    },
+    {
+      time: '2018-09-28 15:42',
+      title: 'Webシェルを設置',
+      description: 'ファイル送信直後に、同じ送信元からWebシェルへのアクセスが行われた。',
+    },
+    {
+      time: '2018-09-28 17:14',
+      title: 'リバースシェルを試行',
+      description: 'WebシェルからTCP 4444番ポートへの接続コマンドが複数回実行された。',
+    },
+    {
+      time: '2018-09-28 17:45',
+      title: '/etc/shadowへアクセス',
+      description: 'secureログに、apacheがsudoでcat /etc/shadowを実行した記録が残っていた。',
+    },
+    {
+      time: '2018-09-28 18:11',
+      title: 'トップページを改ざん',
+      description: '192.168.11.204の操作で、index.htmlを公開ディレクトリへ移動した。',
+    },
+    {
+      time: '2018-09-28 18:15',
+      title: '元のindex.phpを削除',
+      description: '192.168.11.204の操作で、元のファイルを削除した。',
+    },
+    {
+      time: '2018-09-28 19:00',
+      title: '保存した認証情報へアクセス',
+      description: 'tmp/.zへのHTTPアクセスが記録され、収集した入力値が外部から取得された。',
+    },
+  ]}
+/>
+
+## 攻撃元IP
+
+| IPアドレス       | 主な記録                                                              |
+| ---------------- | --------------------------------------------------------------------- |
+| `192.168.11.100` | Nmap、Niktoによるスキャン、phpinfoの取得                              |
+| `192.168.11.122` | IDORによる利用者情報取得、sqlmapによるSQLインジェクション             |
+| `192.168.11.143` | MySQLへの直接接続、Webシェル、リバースシェル、改ざん用HTMLの設置      |
+| `192.168.11.204` | MySQL、Webシェル、root権限、SSH鍵、認証情報窃取、トップページ差し替え |
+| `192.168.11.207` | 手動のSQLインジェクションと強制ブラウジング                           |
+
+`192.168.11.201`、`192.168.11.205`、`192.168.11.206`には、Stored XSSを含む日記を閲覧した直後、同じ内容を投稿した記録がある。
+3件のPOST内容は、保存されたJavaScriptが生成するリクエストと一致していた。

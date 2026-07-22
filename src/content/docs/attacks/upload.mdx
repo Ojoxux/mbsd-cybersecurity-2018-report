@@ -1,0 +1,76 @@
+---
+title: ファイルアップロード
+description: 初期侵入に使用された実装上の問題
+---
+
+import Evidence from '../../../components/Evidence.astro';
+import Verdict from '../../../components/Verdict.astro';
+
+# ファイルアップロードの脆弱性
+
+<Verdict>
+  <p>
+    拡張子の検査で拒否されたはずのPHPファイルが、Web公開ディレクトリに残っていた。
+    原因は、添付ファイルを保存してからファイル名を検査する処理順にあった。
+  </p>
+</Verdict>
+
+## 問題のある処理
+
+`sendmessage.php`は、`move_uploaded_file()`とJPEGファイル名の検査を同じ条件式で実行していた。
+PHPは左側から条件を評価する。
+そのため、検査結果が決まる前にファイルが保存される。
+
+```php title="sendmessage.php" {4}
+$prefix = md5(time() . $user->id);
+$tname = $prefix . basename($_FILES["file"]["name"]);
+
+if (move_uploaded_file($_FILES['file']['tmp_name'], "./tmp/".$tname)
+    && preg_match("/^[^.]+\\.jpg$/", $tname)) {
+    $transaction = $user->sendMessage(
+        $to_user,
+        $_POST["title"],
+        $_POST["message"],
+        $tname
+    );
+}
+```
+
+`preg_match()`が偽になっても、`move_uploaded_file()`が保存したファイルは削除されない。
+しかも、保存先の`tmp`はWebからアクセスでき、PHPを実行できる設定だった。
+検査に失敗しても、攻撃用のPHPファイルだけはサーバに残る。
+
+<Evidence title="拡張子検査を回避する試行ファイル" source="/var/www/html/webmix3/tmp">
+  <p>`.php`、`.php.jpg`、`.php%00.jpg`、`.php.`などのファイルが残っていた。</p>
+  <p>PHPコードを含むJPEGや、`phpinfo()`を実行するファイルも確認した。</p>
+</Evidence>
+
+## Webシェル設置時の記録
+
+<Evidence
+  title="送信直後のWebシェルへのアクセス"
+  source="/var/log/httpd/access_log-20180930"
+  time="2018-09-28 15:42:46"
+>
+  <p>
+    送信元`192.168.11.143`によるファイル送信とWebシェルへのGETは、同じ秒に同じUser-Agentで記録されていた。
+  </p>
+
+```text
+192.168.11.143 - - [28/Sep/2018:15:42:46 +0900] "POST /sendmessage.php HTTP/1.1" 200 1783 "-" "python-requests/2.18.4"
+192.168.11.143 - - [28/Sep/2018:15:42:46 +0900] "GET /tmp/5a566099006d3b60892fb091dac8d1bfwebshell.php HTTP/1.1" 200 2127 "-" "python-requests/2.18.4"
+```
+
+</Evidence>
+
+POSTとGETは同じ秒、同じ送信元IP、同じUser-Agentで記録されている。
+通常の画面操作よりも、スクリプトがファイルを送信し、保存されたWebシェルへ続けてアクセスした動きと一致する。
+
+この9月28日のWebシェルとは別に、`192.168.11.204`も9月21日に同じアップロード処理から`7449f92ea0f26445e89ae968227efaabtest.php`を設置していた。
+後者はroot侵害の前後に使われた、別のファイルである。
+
+## 必要な修正
+
+拡張子やファイル名だけでは、画像かどうかを判定できない。
+画像として読み取れることを確認してから保存し、保存先はWeb公開ディレクトリの外に置く。
+ファイル名はサーバ側で生成し、アップロード先ではPHPを実行できない設定にする必要がある。

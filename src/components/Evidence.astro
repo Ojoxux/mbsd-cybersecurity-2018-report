@@ -1,0 +1,23 @@
+---
+interface Props {
+  title: string;
+  source?: string;
+  time?: string;
+}
+
+const { title, source, time } = Astro.props;
+---
+
+<aside class="evidence">
+  <div class="evidence-header">
+    <span class="evidence-kicker">証拠</span>
+    <span class="evidence-title">{title}</span>
+  </div>
+  {(source || time) && (
+    <dl class="evidence-meta">
+      {source && <><dt>出典</dt><dd><code>{source}</code></dd></>}
+      {time && <><dt>記録日時</dt><dd>{time}</dd></>}
+    </dl>
+  )}
+  <div class="evidence-body"><slot /></div>
+</aside>

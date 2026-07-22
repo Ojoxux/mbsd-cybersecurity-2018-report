@@ -1,0 +1,49 @@
+---
+title: 調査結果
+description: MBSD SNSで確認した侵害の全体像
+tableOfContents:
+  minHeadingLevel: 2
+  maxHeadingLevel: 3
+---
+
+import Verdict from '../../components/Verdict.astro';
+import AttackChain from '../../components/AttackChain.astro';
+
+# MBSD SNS インシデント調査報告
+
+<Verdict>
+  <p>
+    root侵害へつながった主な侵入口はファイルアップロード処理だった。
+    そこからapache権限でのコマンド実行、root権限の奪取、再侵入経路の設置、認証情報の窃取、トップページの改ざんへ被害が広がっていた。
+    このほか、MySQLへの直接接続、SQLインジェクション、IDOR、Stored XSSも確認した。
+  </p>
+</Verdict>
+
+## 結論
+
+最初に目につくのはWebシェルである。
+しかし、それだけではroot権限で変更されたcron、sudo設定、SSH公開鍵を説明できない。
+攻撃者はWebサーバの実行ユーザーであるapacheからroot権限へ到達し、複数の再侵入経路を残していた。
+
+侵害はOS内部だけにとどまらない。
+ログイン処理には、入力されたIDとパスワードを平文で保存するコードが追加されていた。
+IDORでは非公開の誕生日を含む利用者情報が取得され、Stored XSSにはフィッシングサイトへのリンクが含まれていた。
+トップページは攻撃者が用意したHTMLに差し替えられ、元の`index.php`は削除されていた。
+
+調査時点では、動作中の不審なプロセスや確立中のC2通信は見つからなかった。
+OSのcron、sudo設定、SSH公開鍵、ログインシェルがroot権限で改ざんされていた。
+復旧ではOS、Webサーバ、DBを信頼できる媒体から再構築する。
+
+## root侵害へつながった流れ
+
+<AttackChain />
+
+## 主な被害
+
+| 分類     | 確認した被害                                                          |
+| -------- | --------------------------------------------------------------------- |
+| 権限     | apache権限でのコード実行、root権限の奪取                              |
+| 永続化   | cron改ざん、sudo設定、rootとapacheへのSSH公開鍵追加                   |
+| 情報漏洩 | 認証情報、非公開の誕生日、システム情報、DB内データ、ソースコード      |
+| 改ざん   | `login.php`、`index.html`、`index.php`、`0anacron`、`authorized_keys` |
+| Web攻撃  | SQLインジェクション、IDOR、Stored XSS、CSRF、任意ファイルアップロード |

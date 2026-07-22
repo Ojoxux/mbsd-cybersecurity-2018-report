@@ -1,0 +1,70 @@
+---
+title: root権限の奪取
+description: Dirty COW型ツールによる権限昇格
+---
+
+import Evidence from '../../../components/Evidence.astro';
+import Verdict from '../../../components/Verdict.astro';
+
+# root権限の奪取
+
+<Verdict>
+  <p>
+    apache所有の`/tmp/.a`には、Dirty COW型の処理とcronファイルの改ざん処理が含まれていた。
+    このファイルの設置後、apacheユーザーはパスワードなしでsudoを使えるようになり、rootセッションを開始していた。
+  </p>
+</Verdict>
+
+## 不審な実行ファイル
+
+| 項目     | 内容                                                               |
+| -------- | ------------------------------------------------------------------ |
+| パス     | `/tmp/.a`                                                          |
+| 所有者   | apache                                                             |
+| 権限     | `0755`                                                             |
+| サイズ   | 6,699バイト                                                        |
+| 形式     | 32ビットELF、Intel 80386                                           |
+| 更新日時 | 2018-09-21 21:05                                                   |
+| SHA-256  | `3e1837a8b8e5cb420c8248dd789254cfd8c7cd07b9924df3f50bed05bdd0e66f` |
+
+<Evidence title="バイナリ内の文字列" source="/tmp/.a">
+
+```text
+ptrace
+madvise
+dirty.c
+/etc/cron.hourly/0anacron
+echo 'apache ALL=(ALL) NOPASSWD:ALL'>/etc/sudoers.d/a
+```
+
+</Evidence>
+
+`ptrace`と`madvise`は、Dirty COWの公開PoCで使われる処理と一致する。
+バイナリには、`0anacron`へ書き込むパスとsudo設定の作成コマンドも含まれていた。
+権限昇格の手段と、昇格後に行う改ざんが一つのファイルにまとまっている。
+
+## sudo実行の変化
+
+<Evidence title="権限昇格前" source="/var/log/secure-20180923" time="2018-09-21 15:31">
+  <p>apacheユーザーのsudo実行は`user NOT in sudoers`として失敗していた。</p>
+
+```text
+Sep 21 15:31:35 sns sudo: apache : user NOT in sudoers ; TTY=pts/0 ; PWD=/var/www/html/webmix3/tmp ; USER=root ; COMMAND=/usr/bin/id
+```
+
+</Evidence>
+
+<Evidence title="権限昇格後" source="/var/log/secure-20180923" time="2018-09-22 00:55">
+  <p>apacheによる`sudo /usr/bin/id`が成功し、続けて`sudo /bin/su -`が実行された。</p>
+  <p>ログにはrootセッションの開始が記録されていた。</p>
+
+```text
+Sep 22 00:55:08 sns sudo: apache : TTY=pts/2 ; PWD=/var/www/html/webmix3/tmp ; USER=root ; COMMAND=/usr/bin/id
+Sep 22 00:55:21 sns sudo: apache : TTY=pts/2 ; PWD=/var/www/html/webmix3/tmp ; USER=root ; COMMAND=/bin/su -
+```
+
+</Evidence>
+
+sudoに失敗した記録の後、`/tmp/.a`が設置され、`/etc/sudoers.d/a`が作成された。
+その後は同じapacheユーザーによるsudoが成功している。
+`/tmp/.a`には`0anacron`の改ざんとsudo設定の作成に使う文字列が含まれていた。

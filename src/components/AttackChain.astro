@@ -1,0 +1,8 @@
+<div class="attack-chain" aria-label="root侵害へつながった攻撃経路">
+  <div class="attack-step"><strong>初期侵入</strong><span>検査前に保存される添付ファイルを利用してPHPファイルを設置</span></div>
+  <div class="attack-step"><strong>コード実行</strong><span>Webシェルからapache権限でOSコマンドを実行</span></div>
+  <div class="attack-step"><strong>権限昇格</strong><span>Dirty COW型ツールを設置後、パスワードなしsudoが有効化</span></div>
+  <div class="attack-step"><strong>再侵入経路</strong><span>cronとSSH公開鍵を改ざんし、アクセス手段を複数確保</span></div>
+  <div class="attack-step"><strong>情報窃取</strong><span>認証情報を取得し、システムファイルとDB内のデータを参照</span></div>
+  <div class="attack-step"><strong>改ざん</strong><span>ログイン処理とトップページを書き換え</span></div>
+</div>

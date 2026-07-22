@@ -1,0 +1,12 @@
+---
+interface Props {
+  label?: string;
+}
+
+const { label = '調査結果' } = Astro.props;
+---
+
+<aside class="verdict">
+  <div class="verdict-label">{label}</div>
+  <slot />
+</aside>
